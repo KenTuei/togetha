@@ -1,0 +1,37 @@
+from sqlalchemy.orm import configure_mappers
+
+from app import models
+from app.db.base import Base
+
+
+def test_all_models_register_with_metadata() -> None:
+    configure_mappers()
+
+    assert set(Base.metadata.tables) == {
+        "users",
+        "auth_sessions",
+        "events",
+        "event_collaborators",
+        "invitations",
+        "event_share_links",
+        "rsvps",
+        "notifications",
+        "event_reminders",
+        "user_event_reminders",
+    }
+
+
+def test_event_visibility_excludes_public_events() -> None:
+    assert {visibility.value for visibility in models.EventVisibility} == {
+        "private",
+        "link_only",
+    }
+
+
+def test_rsvp_enforces_guest_identity_and_event_invitation_pair() -> None:
+    constraints = {
+        constraint.name for constraint in Base.metadata.tables["rsvps"].constraints
+    }
+
+    assert "ck_rsvps_identity" in constraints
+    assert "fk_rsvps_invitation_event" in constraints

@@ -5,7 +5,7 @@ out/
 dist/
 *.tsbuildinfo
 
-# Environment files
+# Keep real environment files private; retain the example template.
 .env
 .env.*
 !.env.example
