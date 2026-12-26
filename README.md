@@ -21,6 +21,10 @@ npm run dev
 
 The app is available at <http://localhost:3000>.
 
+The frontend proxies `/api` requests to `http://localhost:8000` by default. Set
+`TOGETHA_API_ORIGIN` to the backend origin when running the frontend against a
+different API host.
+
 ### Backend
 
 Requirements: Python 3.11 or later and Docker Compose.
