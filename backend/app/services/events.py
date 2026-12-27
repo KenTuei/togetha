@@ -1,14 +1,16 @@
 from datetime import datetime, timezone
-from uuid import UUID
+from uuid import UUID, uuid4
 
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, update
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
-from app.models.enums import EventStatus
-from app.models.event import Event, EventCollaborator
+from app.models.enums import EventStatus, NotificationType
+from app.models.event import Event, EventCollaborator, EventReminder
+from app.models.rsvp import RSVP, UserEventReminder
 from app.models.user import User
-from app.schemas.events import EventCreate, EventUpdate
+from app.schemas.events import EventCreate, EventRSVPRead, EventUpdate
+from app.services.notifications import notify_event_audience
 
 _DUPLICATE_COLLABORATOR_INDEX = "uq_event_collaborators_event_user"
 
@@ -117,6 +119,37 @@ def get_event(db: Session, event_id: UUID, user_id: UUID) -> Event:
     return _event_for_user(db, event_id, user_id)
 
 
+def list_event_rsvps(
+    db: Session, event_id: UUID, user_id: UUID
+) -> list[EventRSVPRead]:
+    event = _event_for_user(db, event_id, user_id)
+    rsvps = list(
+        db.scalars(
+            select(RSVP)
+            .options(joinedload(RSVP.user))
+            .where(RSVP.event_id == event.id)
+            .order_by(RSVP.responded_at.desc(), RSVP.id)
+        ).all()
+    )
+    return [
+        EventRSVPRead(
+            id=rsvp.id,
+            event_id=rsvp.event_id,
+            status=rsvp.status,
+            guest_name=rsvp.guest_name if rsvp.user_id is None else None,
+            guest_email=rsvp.guest_email if rsvp.user_id is None else None,
+            registered_user_id=rsvp.user_id,
+            registered_user_display_name=(
+                rsvp.user.display_name if rsvp.user is not None else None
+            ),
+            responded_at=rsvp.responded_at,
+            created_at=rsvp.created_at,
+            updated_at=rsvp.updated_at,
+        )
+        for rsvp in rsvps
+    ]
+
+
 def update_event(
     db: Session, event_id: UUID, user_id: UUID, request: EventUpdate
 ) -> Event:
@@ -130,10 +163,27 @@ def update_event(
     if _utc_datetime(starts_at) >= _utc_datetime(ends_at):
         raise EventValidationError
 
+    changed_values = {}
     for field, value in values.items():
         if field in {"starts_at", "ends_at"}:
             value = _utc_datetime(value)
-        setattr(event, field, value)
+        current_value = getattr(event, field)
+        if field in {"starts_at", "ends_at"}:
+            current_value = _utc_datetime(current_value)
+        if current_value != value:
+            changed_values[field] = value
+            setattr(event, field, value)
+
+    if changed_values and event.status == EventStatus.PUBLISHED:
+        notify_event_audience(
+            db,
+            event,
+            actor_user_id=user_id,
+            notification_type=NotificationType.EVENT_UPDATE,
+            title=f"Event updated: {event.title}",
+            body=f"The details for {event.title} have changed.",
+            idempotency_key=f"event-updated:{event.id}:{uuid4()}",
+        )
 
     db.commit()
     db.refresh(event)
@@ -157,8 +207,30 @@ def cancel_event(db: Session, event_id: UUID, user_id: UUID) -> Event:
     if event.status == EventStatus.CANCELLED:
         raise EventConflictError
 
+    was_published = event.status == EventStatus.PUBLISHED
+    now = datetime.now(timezone.utc)
     event.status = EventStatus.CANCELLED
-    event.cancelled_at = datetime.now(timezone.utc)
+    event.cancelled_at = now
+    for reminder_model in (EventReminder, UserEventReminder):
+        db.execute(
+            update(reminder_model)
+            .where(
+                reminder_model.event_id == event.id,
+                reminder_model.sent_at.is_(None),
+                reminder_model.cancelled_at.is_(None),
+            )
+            .values(cancelled_at=now)
+        )
+    if was_published:
+        notify_event_audience(
+            db,
+            event,
+            actor_user_id=user_id,
+            notification_type=NotificationType.EVENT_CANCELLED,
+            title=f"Event cancelled: {event.title}",
+            body=f"{event.title} has been cancelled.",
+            idempotency_key=f"event-cancelled:{event.id}",
+        )
     db.commit()
     db.refresh(event)
     return event

@@ -6,7 +6,13 @@ from sqlalchemy.orm import Session
 from app.api.dependencies import get_current_user
 from app.db.session import get_db
 from app.models.user import User
-from app.schemas.events import CollaboratorRead, EventCreate, EventRead, EventUpdate
+from app.schemas.events import (
+    CollaboratorRead,
+    EventCreate,
+    EventRead,
+    EventRSVPRead,
+    EventUpdate,
+)
 from app.services.events import (
     EventConflictError,
     EventNotFoundError,
@@ -17,6 +23,7 @@ from app.services.events import (
     create_event,
     get_event,
     list_user_events,
+    list_event_rsvps,
     publish_event,
     remove_collaborator,
     update_event,
@@ -63,6 +70,18 @@ def read_event(
 ) -> EventRead:
     try:
         return get_event(db, event_id, current_user.id)
+    except EventNotFoundError:
+        raise _not_found() from None
+
+
+@router.get("/{event_id}/rsvps", response_model=list[EventRSVPRead])
+def list_rsvps(
+    event_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> list[EventRSVPRead]:
+    try:
+        return list_event_rsvps(db, event_id, current_user.id)
     except EventNotFoundError:
         raise _not_found() from None
 

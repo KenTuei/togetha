@@ -35,3 +35,15 @@ def test_rsvp_enforces_guest_identity_and_event_invitation_pair() -> None:
 
     assert "ck_rsvps_identity" in constraints
     assert "fk_rsvps_invitation_event" in constraints
+
+
+def test_notification_and_reminder_delivery_state_is_persisted() -> None:
+    notification_columns = Base.metadata.tables["notifications"].columns
+    reminder_columns = Base.metadata.tables["event_reminders"].columns
+    personal_reminder_columns = Base.metadata.tables["user_event_reminders"].columns
+
+    assert "idempotency_key" in notification_columns
+    for columns in (reminder_columns, personal_reminder_columns):
+        assert {"attempts", "cancelled_at", "last_error", "next_attempt_at"} <= set(
+            columns.keys()
+        )
