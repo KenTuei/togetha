@@ -28,6 +28,18 @@ def test_event_visibility_excludes_public_events() -> None:
     }
 
 
+def test_user_role_has_only_user_and_admin() -> None:
+    assert {role.value for role in models.UserRole} == {"user", "admin"}
+
+
+def test_user_role_column_is_required_and_defaults_to_user() -> None:
+    role_column = models.User.__table__.columns["role"]
+
+    assert role_column.nullable is False
+    assert role_column.default is not None
+    assert role_column.server_default is not None
+
+
 def test_rsvp_enforces_guest_identity_and_event_invitation_pair() -> None:
     constraints = {
         constraint.name for constraint in Base.metadata.tables["rsvps"].constraints

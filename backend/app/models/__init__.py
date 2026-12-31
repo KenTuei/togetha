@@ -4,6 +4,7 @@ from app.models.enums import (
     NotificationChannel,
     NotificationType,
     RSVPStatus,
+    UserRole,
 )
 from app.models.auth_session import AuthSession
 from app.models.event import Event, EventCollaborator, EventReminder
@@ -27,5 +28,6 @@ __all__ = [
     "RSVP",
     "RSVPStatus",
     "User",
+    "UserRole",
     "UserEventReminder",
 ]

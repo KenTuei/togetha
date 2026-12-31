@@ -6,29 +6,69 @@ import {
   Bell,
   CalendarDays,
   CalendarHeart,
+  Clock3,
   ChevronDown,
   CircleUserRound,
   LogOut,
   Mail,
   Settings,
+  ShieldCheck,
   Sparkles,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
+import type { UnreadNotificationCount } from "@/lib/types";
 
 const navigation = [
   { label: "Calendar", href: "/calendar", icon: CalendarDays },
   { label: "My Events", href: "/events", icon: CalendarHeart },
   { label: "Invitations", href: "/invitations", icon: Mail },
   { label: "Notifications", href: "/notifications", icon: Bell },
+  { label: "Reminders", href: "/reminders", icon: Clock3 },
   { label: "Settings", href: "/settings", icon: Settings },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() ?? "/";
-  const { user, ready, signOut } = useAuth();
+  const { user, ready, signOut, request } = useAuth();
   const [signOutError, setSignOutError] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  useEffect(() => {
+    if (!user) {
+      setUnreadCount(0);
+      return;
+    }
+
+    let active = true;
+    const loadUnreadCount = async () => {
+      try {
+        const result = await request<UnreadNotificationCount>(
+          "/notifications/unread-count",
+        );
+        if (active) setUnreadCount(result.count);
+      } catch {
+        if (active) setUnreadCount(0);
+      }
+    };
+
+    void loadUnreadCount();
+    const handleNotificationsChanged = () => {
+      void loadUnreadCount();
+    };
+    window.addEventListener(
+      "togetha:notifications-changed",
+      handleNotificationsChanged,
+    );
+    return () => {
+      active = false;
+      window.removeEventListener(
+        "togetha:notifications-changed",
+        handleNotificationsChanged,
+      );
+    };
+  }, [request, user]);
 
   const handleSignOut = async () => {
     setSignOutError(null);
@@ -55,7 +95,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </Link>
         <div className="sidebar-label">Your space</div>
         <nav className="side-nav" aria-label="Main navigation">
-          {navigation.map(({ label, href, icon: Icon }) => {
+          {[...navigation, ...(user?.role === "admin"
+            ? [{ label: "Admin", href: "/admin", icon: ShieldCheck }]
+            : [])].map(({ label, href, icon: Icon }) => {
             const active =
               pathname === href ||
               (href === "/events" && pathname.startsWith("/events/"));
@@ -68,6 +110,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               >
                 <Icon size={19} aria-hidden="true" />
                 <span>{label}</span>
+                {href === "/notifications" && unreadCount > 0 && (
+                  <span className="nav-unread" aria-label={`${unreadCount} unread`}>
+                    {unreadCount > 99 ? "99+" : unreadCount}
+                  </span>
+                )}
               </Link>
             );
           })}
@@ -111,7 +158,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <span className="topbar-kicker">A little more together</span>
             <span className="topbar-separator">/</span>
             <span className="topbar-current">
-              {navigation.find((item) => item.href === pathname)?.label ??
+              {[...navigation, ...(user?.role === "admin"
+                ? [{ label: "Admin", href: "/admin", icon: ShieldCheck }]
+                : [])].find((item) => item.href === pathname)?.label ??
                 (pathname === "/events/new" ? "Create Event" : "Overview")}
             </span>
           </div>

@@ -15,7 +15,10 @@ from app.db.base import Base
 from app.db.session import get_db
 from app.main import app
 from app.models.auth_session import AuthSession
+from app.models.enums import UserRole
 from app.models.user import User
+from app.schemas.auth import UserLogin
+from app.services.auth import InvalidCredentialsError, authenticate_user
 
 TEST_EMAIL = "ken@example.com"
 TEST_PASSWORD = "StrongPassword123"
@@ -101,6 +104,7 @@ def test_registration_normalizes_email_and_returns_safe_profile(
     assert user["email"] == TEST_EMAIL
     assert user["display_name"] == "Ken Tuei"
     assert user["is_active"] is True
+    assert user["role"] == "user"
     assert "password_hash" not in user
     assert "password" not in user
 
@@ -108,7 +112,26 @@ def test_registration_normalizes_email_and_returns_safe_profile(
         stored_user = db.scalar(select(User).where(User.email == TEST_EMAIL))
         assert stored_user is not None
         assert stored_user.password_hash.startswith("$argon2id$")
+        assert stored_user.role == UserRole.USER
         assert password_hasher.verify(stored_user.password_hash, TEST_PASSWORD)
+
+
+@pytest.mark.parametrize("role_field", ["role", "is_admin"])
+def test_registration_rejects_client_supplied_role_fields(
+    client: TestClient,
+    role_field: str,
+):
+    response = client.post(
+        "/api/auth/register",
+        json={
+            "email": f"{role_field}@example.com",
+            "password": TEST_PASSWORD,
+            "display_name": "Role Attempt",
+            role_field: "admin",
+        },
+    )
+
+    assert response.status_code == 422
 
 
 def test_duplicate_registration_returns_conflict(client: TestClient):
@@ -180,6 +203,35 @@ def test_login_rejects_invalid_credentials_without_email_disclosure(
     assert response.json()["detail"] == "Invalid email or password."
 
 
+def test_login_query_does_not_require_pending_role_column():
+    engine = create_engine("sqlite://")
+    with engine.begin() as connection:
+        connection.exec_driver_sql(
+            """
+            CREATE TABLE users (
+                id UUID PRIMARY KEY,
+                email VARCHAR(320) NOT NULL,
+                password_hash VARCHAR(255) NOT NULL,
+                is_active BOOLEAN NOT NULL
+            )
+            """
+        )
+
+    factory = sessionmaker(bind=engine)
+    try:
+        with factory() as db:
+            with pytest.raises(InvalidCredentialsError):
+                authenticate_user(
+                    db,
+                    UserLogin(
+                        email="unknown@example.com",
+                        password="DefinitelyWrong123",
+                    ),
+                )
+    finally:
+        engine.dispose()
+
+
 def test_inactive_account_cannot_log_in(client: TestClient, db_factory):
     user = register(client)
     with db_factory() as db:
@@ -208,6 +260,7 @@ def test_current_user_accepts_valid_token_and_rejects_missing_token(
     )
     assert response.status_code == 200
     assert response.json()["email"] == TEST_EMAIL
+    assert response.json()["role"] == "user"
     assert "password_hash" not in response.json()
 
     assert client.get("/api/auth/me").status_code == 401

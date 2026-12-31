@@ -1,8 +1,11 @@
+export type UserRole = "user" | "admin";
+
 export type User = {
   id: string;
   email: string;
   display_name: string;
   is_active: boolean;
+  role: UserRole;
 };
 
 export type EventRecord = {
@@ -44,4 +47,50 @@ export type EventRSVP = {
   responded_at: string;
   created_at: string;
   updated_at: string;
+};
+
+export type NotificationType =
+  | "invitation"
+  | "rsvp_update"
+  | "event_update"
+  | "event_cancelled"
+  | "reminder";
+
+export type NotificationRecord = {
+  id: string;
+  event_id: string | null;
+  notification_type: NotificationType;
+  title: string;
+  body: string;
+  read_at: string | null;
+  created_at: string;
+};
+
+export type NotificationPage = {
+  items: NotificationRecord[];
+  offset: number;
+  limit: number;
+  total: number;
+};
+
+export type UnreadNotificationCount = {
+  count: number;
+};
+
+export type EventReminderRecord = {
+  id: string;
+  event_id: string;
+  remind_at: string;
+  sent_at: string | null;
+  cancelled_at: string | null;
+  created_at: string;
+};
+
+export type PersonalReminderRecord = {
+  id: string;
+  event_id: string;
+  remind_at: string;
+  sent_at: string | null;
+  cancelled_at: string | null;
+  created_at: string;
 };
