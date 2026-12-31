@@ -6,7 +6,6 @@ import { ArrowRight, Bell, CalendarDays, Mail, Plus, Sparkles } from "lucide-rea
 import { useAuth } from "@/components/auth-provider";
 import { EventSharing } from "@/components/event-sharing";
 import { EmptyState, EventCard, SectionHeading } from "@/components/event-ui";
-import { CloudShader } from "@/components/ui/cloud-shader";
 import { useEvents } from "@/components/use-events";
 
 export function Dashboard() {
@@ -226,18 +225,5 @@ export function Dashboard() {
     </div>
   );
 
-  return ready && !user ? (
-    <CloudShader
-      className="public-cloud-shader"
-      cloudColor="#ffffff"
-      count={6}
-      skyBottomColor="#89cff0"
-      skyTopColor="#2f80ed"
-      speed={0.45}
-    >
-      {dashboardContent}
-    </CloudShader>
-  ) : (
-    dashboardContent
-  );
+  return dashboardContent;
 }

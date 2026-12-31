@@ -9,6 +9,8 @@ import {
   Clock3,
   ChevronDown,
   CircleUserRound,
+  ChevronLeft,
+  ChevronRight,
   LogOut,
   Mail,
   Settings,
@@ -35,6 +37,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [signOutError, setSignOutError] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
     if (!user) {
@@ -85,9 +89,47 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
   };
 
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMobileMenuOpen(false);
+    };
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, []);
+
   const shellContent = (
-    <div className="app-frame">
-      <aside className="sidebar">
+    <div
+      className={`app-frame${sidebarCollapsed ? " sidebar-collapsed" : ""}${mobileMenuOpen ? " mobile-menu-open" : ""}`}
+    >
+      <button
+        aria-label="Open navigation"
+        className="mobile-menu-button"
+        onClick={() => setMobileMenuOpen(true)}
+        type="button"
+      >
+        <CalendarHeart size={19} />
+        <span>Menu</span>
+      </button>
+      <button
+        aria-label="Close navigation"
+        className="mobile-menu-backdrop"
+        onClick={() => setMobileMenuOpen(false)}
+        tabIndex={mobileMenuOpen ? 0 : -1}
+        type="button"
+      />
+      <aside className="sidebar" aria-label="Application sidebar">
+        <button
+          aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+          className="sidebar-collapse-button"
+          onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}
+          type="button"
+        >
+          {sidebarCollapsed ? <ChevronRight size={17} /> : <ChevronLeft size={17} />}
+        </button>
         <Link className="brand" href="/" aria-label="Togetha home">
           <span className="brand-mark">
             <CalendarHeart size={23} strokeWidth={2.2} />
@@ -108,6 +150,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 href={href}
                 key={href}
                 aria-current={active ? "page" : undefined}
+                aria-label={label}
+                data-tooltip={label}
               >
                 <Icon size={19} aria-hidden="true" />
                 <span>{label}</span>
@@ -140,12 +184,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             disabled={signingOut}
             onClick={() => void handleSignOut()}
             type="button"
+            aria-label="Log out"
+            data-tooltip="Log out"
           >
             <LogOut size={18} />
             <span>{signingOut ? "Signing out…" : "Log out"}</span>
           </button>
         ) : (
-          <Link className="nav-link logout-button" href="/login">
+          <Link
+            aria-label="Sign in"
+            className="nav-link logout-button"
+            data-tooltip="Sign in"
+            href="/login"
+          >
             <CircleUserRound size={18} />
             <span>Sign in</span>
           </Link>
