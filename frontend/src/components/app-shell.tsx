@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
+import { CloudShader } from "@/components/ui/cloud-shader";
 import type { UnreadNotificationCount } from "@/lib/types";
 
 const navigation = [
@@ -84,7 +85,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
   };
 
-  return (
+  const shellContent = (
     <div className="app-frame">
       <aside className="sidebar">
         <Link className="brand" href="/" aria-label="Togetha home">
@@ -178,5 +179,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <main className="page-content">{children}</main>
       </div>
     </div>
+  );
+
+  return (
+    <CloudShader
+      className="authenticated-app-cloud-shader"
+      cloudColor="#ffffff"
+      count={6}
+      skyBottomColor="#89cff0"
+      skyTopColor="#2f80ed"
+      speed={0.45}
+    >
+      {shellContent}
+    </CloudShader>
   );
 }
