@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_current_user
@@ -224,7 +224,13 @@ def share_link_access(
 
 @router.post("/share-links/respond", response_model=RSVPRead)
 def share_link_rsvp(
-    request: ShareLinkRSVPRequest, db: Session = Depends(get_db)
+    request: ShareLinkRSVPRequest,
+    db: Session = Depends(get_db),
+    idempotency_key: str | None = Header(
+        default=None,
+        alias="Idempotency-Key",
+        max_length=100,
+    ),
 ) -> RSVPRead:
     try:
         return _rsvp_response(
@@ -234,6 +240,11 @@ def share_link_rsvp(
                 request.status,
                 request.guest_name,
                 str(request.guest_email) if request.guest_email else None,
+                (
+                    idempotency_key.strip()
+                    if idempotency_key and idempotency_key.strip()
+                    else None
+                ),
             )
         )
     except InvalidAccessTokenError:

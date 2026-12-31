@@ -13,7 +13,7 @@ from pydantic import (
     model_validator,
 )
 
-from app.models.enums import EventStatus, EventVisibility
+from app.models.enums import EventStatus, EventVisibility, RSVPStatus
 
 
 def _validate_timezone(value: str) -> str:
@@ -208,3 +208,30 @@ class EventRead(BaseModel):
 class CollaboratorRead(BaseModel):
     user_id: UUID
     display_name: str
+
+
+class EventRSVPRead(BaseModel):
+    id: UUID
+    event_id: UUID
+    status: RSVPStatus
+    guest_name: str | None
+    guest_email: str | None
+    registered_user_id: UUID | None
+    registered_user_display_name: str | None
+    responded_at: datetime
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+    @field_validator(
+        "responded_at",
+        "created_at",
+        "updated_at",
+        mode="before",
+    )
+    @classmethod
+    def normalize_output_datetime(cls, value: datetime | None) -> datetime | None:
+        if value is not None and value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value

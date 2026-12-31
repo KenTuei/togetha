@@ -8,6 +8,11 @@ class EventVisibility(str, Enum):
     LINK_ONLY = "link_only"
 
 
+class UserRole(str, Enum):
+    USER = "user"
+    ADMIN = "admin"
+
+
 class EventStatus(str, Enum):
     DRAFT = "draft"
     PUBLISHED = "published"

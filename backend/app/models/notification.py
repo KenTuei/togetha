@@ -25,6 +25,11 @@ class Notification(Base):
             name="ck_notifications_has_recipient",
         ),
         Index("ix_notifications_user_read_created", "user_id", "read_at", "created_at"),
+        Index(
+            "uq_notifications_idempotency_key",
+            "idempotency_key",
+            unique=True,
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
@@ -43,6 +48,7 @@ class Notification(Base):
     )
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     body: Mapped[str] = mapped_column(String, nullable=False)
+    idempotency_key: Mapped[str | None] = mapped_column(String(200), nullable=True)
     read_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )

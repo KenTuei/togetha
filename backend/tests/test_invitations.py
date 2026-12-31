@@ -297,6 +297,93 @@ def test_registered_invitation_and_rsvp_updates(client: TestClient):
         assert stored.status == RSVPStatus.CANT_MAKE_IT
 
 
+def test_event_rsvps_include_owner_coorganizer_and_anonymous_guests(
+    client: TestClient,
+):
+    owner, owner_headers = create_user(client, "owner@example.com")
+    coorganizer, coorganizer_headers = create_user(
+        client, "coorganizer@example.com"
+    )
+    invitee, invitee_headers = create_user(client, "invitee@example.com")
+    _, outsider_headers = create_user(client, "outsider@example.com")
+
+    event = create_event(
+        client,
+        owner_headers,
+        visibility="link_only",
+        capacity=10,
+    )
+    client.put(
+        f"/api/events/{event['id']}/collaborators/{coorganizer['id']}",
+        headers=owner_headers,
+    )
+    publish_event(client, owner_headers, event["id"])
+
+    link = create_share_link(client, owner_headers, event["id"])
+    guest_response = client.post(
+        "/api/share-links/respond",
+        json={
+            "token": link["token"],
+            "status": "going",
+            "guest_name": "Bobby",
+            "guest_email": "bobby@example.com",
+        },
+    )
+    assert guest_response.status_code == 200
+
+    invitation = create_invitation(
+        client,
+        owner_headers,
+        event["id"],
+        {"invitee_user_id": invitee["id"]},
+    )
+    invitation_response = client.post(
+        "/api/invitations/respond",
+        json={"token": invitation["token"], "status": "maybe"},
+        headers=invitee_headers,
+    )
+    assert invitation_response.status_code == 200
+
+    owner_list = client.get(
+        f"/api/events/{event['id']}/rsvps",
+        headers=owner_headers,
+    )
+    coorganizer_list = client.get(
+        f"/api/events/{event['id']}/rsvps",
+        headers=coorganizer_headers,
+    )
+    outsider_list = client.get(
+        f"/api/events/{event['id']}/rsvps",
+        headers=outsider_headers,
+    )
+
+    assert owner_list.status_code == 200
+    assert coorganizer_list.status_code == 200
+    assert outsider_list.status_code == 404
+
+    owner_rows = owner_list.json()
+    assert len(owner_rows) == 2
+    guest_row = next(row for row in owner_rows if row["guest_name"] == "Bobby")
+    assert guest_row["status"] == "going"
+    assert guest_row["guest_email"] == "bobby@example.com"
+    assert guest_row["registered_user_id"] is None
+    assert guest_row["registered_user_display_name"] is None
+
+    registered_row = next(
+        row
+        for row in owner_rows
+        if row["registered_user_id"] == invitee["id"]
+    )
+    assert registered_row["status"] == "maybe"
+    assert registered_row["registered_user_display_name"] == invitee["display_name"]
+    assert registered_row["guest_name"] is None
+    assert registered_row["guest_email"] is None
+    assert "id" in registered_row
+    assert "responded_at" in registered_row
+    assert "created_at" in registered_row
+    assert "updated_at" in registered_row
+
+
 def test_share_links_require_link_only_and_can_be_disabled(client: TestClient):
     _, owner_headers = create_user(client, "owner@example.com")
     coorganizer, coorganizer_headers = create_user(

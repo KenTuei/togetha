@@ -2,12 +2,16 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
+from app.models.enums import UserRole
+
 
 def normalize_email_address(value: str) -> str:
     return value.strip().lower()
 
 
 class UserCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     email: EmailStr = Field(max_length=320)
     password: str = Field(min_length=12, max_length=128)
     display_name: str = Field(min_length=1, max_length=120)
@@ -57,6 +61,7 @@ class UserRead(BaseModel):
     email: EmailStr
     display_name: str
     is_active: bool
+    role: UserRole
 
     model_config = ConfigDict(from_attributes=True)
 

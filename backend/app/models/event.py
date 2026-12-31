@@ -139,6 +139,13 @@ class EventReminder(Base):
     __tablename__ = "event_reminders"
     __table_args__ = (
         Index("uq_event_reminders_event_time", "event_id", "remind_at", unique=True),
+        Index(
+            "ix_event_reminders_due",
+            "sent_at",
+            "cancelled_at",
+            "next_attempt_at",
+            "remind_at",
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
@@ -152,6 +159,14 @@ class EventReminder(Base):
     sent_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    cancelled_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    next_attempt_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    attempts: Mapped[int] = mapped_column(default=0, server_default="0", nullable=False)
+    last_error: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

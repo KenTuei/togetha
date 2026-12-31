@@ -1,12 +1,17 @@
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.security import generate_secure_token, hash_secure_token
-from app.models.enums import EventStatus, EventVisibility, RSVPStatus
+from app.models.enums import (
+    EventStatus,
+    EventVisibility,
+    NotificationType,
+    RSVPStatus,
+)
 from app.models.event import Event
 from app.models.invitation import EventShareLink, Invitation
 from app.models.rsvp import RSVP
@@ -23,6 +28,8 @@ from app.services.events import (
     UserNotFoundError,
     _event_for_user,
 )
+from app.services.notifications import create_notification, notify_event_managers
+from app.services.reminders import cancel_personal_reminders_if_ineligible
 
 _DEFAULT_LINK_LIFETIME = timedelta(days=30)
 
@@ -170,6 +177,17 @@ def create_invitation(
         expires_at=expires_at,
     )
     db.add(invitation)
+    db.flush()
+    if invitee_user_id is not None and invitee_user_id != inviter.id:
+        create_notification(
+            db,
+            user_id=invitee_user_id,
+            event_id=event.id,
+            notification_type=NotificationType.INVITATION,
+            title=f"You're invited to {event.title}",
+            body=f"{inviter.display_name} invited you to an event.",
+            idempotency_key=f"invitation-received:{invitation.id}",
+        )
     db.commit()
     db.refresh(invitation)
     return CreatedInvitation(invitation=invitation, token=token)
@@ -193,6 +211,13 @@ def revoke_invitation(
         )
         if rsvp is not None and rsvp.user_id is None:
             rsvp.access_token_hash = hash_secure_token(generate_secure_token())
+        if invitation.invitee_user_id is not None:
+            cancel_personal_reminders_if_ineligible(
+                db,
+                event.id,
+                invitation.invitee_user_id,
+                now=invitation.revoked_at,
+            )
         db.commit()
 
 
@@ -329,6 +354,7 @@ def _save_rsvp(
     user_id: UUID | None = None,
     guest_name: str | None = None,
     guest_email: str | None = None,
+    notification_idempotency_key: str | None = None,
 ) -> RSVPResult:
     rsvp = None
     if user_id is not None:
@@ -346,6 +372,8 @@ def _save_rsvp(
             )
         )
 
+    previous_status = rsvp.status if rsvp is not None else None
+    is_new_rsvp = rsvp is None
     try:
         _ensure_capacity(db, event, rsvp, status)
         now = datetime.now(timezone.utc)
@@ -382,6 +410,33 @@ def _save_rsvp(
             rsvp.status = status
             rsvp.responded_at = now
 
+        db.flush()
+        if user_id is not None and status == RSVPStatus.CANT_MAKE_IT:
+            cancel_personal_reminders_if_ineligible(
+                db,
+                event.id,
+                user_id,
+                now=now,
+            )
+        if previous_status != status:
+            action = "received" if is_new_rsvp else "updated"
+            notify_event_managers(
+                db,
+                event,
+                actor_user_id=user_id,
+                notification_type=NotificationType.RSVP_UPDATE,
+                title=f"RSVP {action}: {event.title}",
+                body=(
+                    f"{guest_name or 'A guest'} responded {status.value}."
+                    if user_id is None
+                    else f"A registered attendee responded {status.value}."
+                ),
+                idempotency_key=(
+                    f"{notification_idempotency_key}:{action}"
+                    if notification_idempotency_key is not None
+                    else f"rsvp-{action}:{rsvp.id}:{uuid4()}"
+                ),
+            )
         db.commit()
         db.refresh(rsvp)
     except Exception:
@@ -415,6 +470,7 @@ def respond_to_share_link(
     choice: RSVPChoice,
     guest_name: str,
     guest_email: str | None,
+    notification_idempotency_key: str | None = None,
 ) -> RSVPResult:
     share_link = _active_share_link(db, token)
     event = _lock_event(db, share_link.event_id)
@@ -430,6 +486,11 @@ def respond_to_share_link(
         _rsvp_status(choice),
         guest_name=guest_name,
         guest_email=guest_email,
+        notification_idempotency_key=(
+            f"share-link-rsvp:{event.id}:{notification_idempotency_key}"
+            if notification_idempotency_key is not None
+            else None
+        ),
     )
 
 
@@ -481,8 +542,19 @@ def update_guest_rsvp(
         raise InvalidAccessTokenError
     try:
         _ensure_capacity(db, event, rsvp, _rsvp_status(choice))
+        previous_status = rsvp.status
         rsvp.status = _rsvp_status(choice)
         rsvp.responded_at = datetime.now(timezone.utc)
+        if previous_status != rsvp.status:
+            notify_event_managers(
+                db,
+                event,
+                actor_user_id=None,
+                notification_type=NotificationType.RSVP_UPDATE,
+                title=f"RSVP updated: {event.title}",
+                body=f"{rsvp.guest_name or 'A guest'} changed their RSVP to {rsvp.status.value}.",
+                idempotency_key=f"rsvp-status-changed:{rsvp.id}:{uuid4()}",
+            )
         db.commit()
         db.refresh(rsvp)
     except Exception:
