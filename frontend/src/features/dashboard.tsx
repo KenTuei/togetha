@@ -6,6 +6,7 @@ import { ArrowRight, Bell, CalendarDays, Mail, Plus, Sparkles } from "lucide-rea
 import { useAuth } from "@/components/auth-provider";
 import { EventSharing } from "@/components/event-sharing";
 import { EmptyState, EventCard, SectionHeading } from "@/components/event-ui";
+import { CloudShader } from "@/components/ui/cloud-shader";
 import { useEvents } from "@/components/use-events";
 
 export function Dashboard() {
@@ -66,36 +67,40 @@ export function Dashboard() {
           .sort((a, b) => a.starts_at.localeCompare(b.starts_at))
           .slice(0, 3);
 
-  return (
+  const welcomeBanner = (
+    <section className="welcome-banner">
+      <div>
+        <p className="eyebrow">Good things are better together</p>
+        <h1>
+          Make a little room
+          <br className="desktop-break" /> for good plans.
+        </h1>
+        <p className="welcome-copy">
+          Thoughtful gatherings start with a simple plan. Let’s make your next one happen.
+        </p>
+        <Link className="button" href="/events/new">
+          <Plus size={17} />
+          Create an event
+        </Link>
+      </div>
+      <div className="welcome-art" aria-hidden="true">
+        <span className="art-orbit orbit-one" />
+        <span className="art-orbit orbit-two" />
+        <span className="art-calendar">
+          <CalendarDays size={57} strokeWidth={1.35} />
+        </span>
+        <span className="art-sparkle">
+          <Sparkles size={25} />
+        </span>
+        <span className="art-dot art-dot-one" />
+        <span className="art-dot art-dot-two" />
+      </div>
+    </section>
+  );
+
+  const dashboardContent = (
     <div className="page-stack">
-      <section className="welcome-banner">
-        <div>
-          <p className="eyebrow">Good things are better together</p>
-          <h1>
-            Make a little room
-            <br className="desktop-break" /> for good plans.
-          </h1>
-          <p className="welcome-copy">
-            Thoughtful gatherings start with a simple plan. Let’s make your next one happen.
-          </p>
-          <Link className="button" href="/events/new">
-            <Plus size={17} />
-            Create an event
-          </Link>
-        </div>
-        <div className="welcome-art" aria-hidden="true">
-          <span className="art-orbit orbit-one" />
-          <span className="art-orbit orbit-two" />
-          <span className="art-calendar">
-            <CalendarDays size={57} strokeWidth={1.35} />
-          </span>
-          <span className="art-sparkle">
-            <Sparkles size={25} />
-          </span>
-          <span className="art-dot art-dot-one" />
-          <span className="art-dot art-dot-two" />
-        </div>
-      </section>
+      {welcomeBanner}
 
       {authError && (
         <div className="alert alert-error" role="alert">
@@ -219,5 +224,20 @@ export function Dashboard() {
         Your events are loaded securely from your Togetha account.
       </p>
     </div>
+  );
+
+  return ready && !user ? (
+    <CloudShader
+      className="public-cloud-shader"
+      cloudColor="#ffffff"
+      count={6}
+      skyBottomColor="#89cff0"
+      skyTopColor="#2f80ed"
+      speed={0.45}
+    >
+      {dashboardContent}
+    </CloudShader>
+  ) : (
+    dashboardContent
   );
 }
